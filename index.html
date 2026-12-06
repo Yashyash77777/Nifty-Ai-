@@ -1,0 +1,129 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0f1722">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon-192.png">
+<title>Nifty AI</title>
+<style>
+:root{--bg:#0f1722;--panel:#17212f;--line:#26334a;--tx:#e7ecf3;--mu:#8a98ad;--buy:#3dbe8b;--sell:#e5575a;--wait:#e9b44c;--ac:#6aa5ff}
+*{box-sizing:border-box}html{color-scheme:dark}
+body{margin:0;background:var(--bg);color:var(--tx);font:15px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom)}
+main{max-width:560px;margin:0 auto;padding:14px 16px 40px}
+header{display:flex;align-items:center;justify-content:space-between;margin-bottom:14px}
+h1{font-size:20px;margin:0;letter-spacing:-.01em}h2{font-size:13px;margin:0 0 8px;color:var(--mu);font-weight:600}
+button,input,select,textarea{font:inherit;color:inherit}button{border:0;cursor:pointer}
+.ghost{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:8px 12px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:14px;margin-bottom:12px}
+textarea,input,select{width:100%;background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:10px;margin-top:6px}
+textarea{min-height:92px;resize:vertical}
+.go{width:100%;padding:14px;border-radius:12px;background:var(--ac);color:#08111f;font-weight:700;font-size:16px}
+.go:disabled{opacity:.55}
+.mu{color:var(--mu)}.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.thumb{position:relative;width:76px;height:76px;border-radius:10px;overflow:hidden;border:1px solid var(--line)}
+.thumb img{width:100%;height:100%;object-fit:cover}
+.thumb b{position:absolute;top:2px;right:2px;background:#000a;border-radius:50%;width:20px;height:20px;text-align:center;line-height:20px;font-size:12px}
+.add{width:76px;height:76px;border-radius:10px;border:1px dashed var(--mu);background:none;color:var(--mu);font-size:12px}
+.gauge{position:relative;height:10px;border-radius:5px;background:linear-gradient(90deg,var(--sell),var(--wait) 50%,var(--buy));margin:16px 0 6px}
+#mk{position:absolute;top:-5px;width:4px;height:20px;margin-left:-2px;background:#fff;border-radius:2px;left:50%;transition:left .7s cubic-bezier(.2,.8,.2,1)}
+.scale{display:flex;justify-content:space-between;font-size:12px;color:var(--mu)}
+.verdict{font-size:26px;font-weight:800;letter-spacing:-.02em}
+.chip{display:inline-block;padding:3px 10px;border-radius:999px;border:1px solid var(--line);margin:0 6px 6px 0;font-variant-numeric:tabular-nums}
+.chip.s{color:var(--buy);border-color:#3dbe8b66}.chip.r{color:var(--sell);border-color:#e5575a66}
+.plan div{display:flex;justify-content:space-between;gap:12px;padding:6px 0;border-top:1px solid var(--line)}
+.plan span:first-child{color:var(--mu);flex:none}.plan span:last-child{text-align:right}
+ul{margin:0;padding-left:18px}li{margin-bottom:4px}
+dialog{background:var(--panel);color:var(--tx);border:1px solid var(--line);border-radius:14px;width:min(92vw,420px)}
+dialog::backdrop{background:#000a}
+#toast{position:fixed;left:50%;bottom:calc(24px + env(safe-area-inset-bottom));transform:translateX(-50%);background:#fff;color:#111;padding:10px 16px;border-radius:10px;display:none;max-width:90vw;z-index:9}
+</style></head><body><main>
+<header><h1>Nifty AI</h1><div class="row"><button class="ghost" id="inst" hidden>Install</button><button class="ghost" id="cfg">Settings</button></div></header>
+
+<section class="card">
+<h2>Chart screenshots (max 3)</h2>
+<div class="row" id="thumbs"><button class="add" id="add">+ Add</button></div>
+<input type="file" id="file" accept="image/*" multiple hidden>
+<h2 style="margin-top:14px">Values / notes (optional)</h2>
+<textarea id="notes" placeholder="Spot 24850, VWAP 24820, CVD rising, PCR 1.1, 5m candle closed above VWAP"></textarea>
+<div class="row" style="margin:10px 0 14px"><label class="mu" style="flex:1">Style
+<select id="style"><option>Option scalping (1-5 min)</option><option>Intraday (15 min)</option></select></label></div>
+<button class="go" id="run">Analyse</button>
+</section>
+
+<div id="out"></div>
+<p class="mu" style="font-size:12px">AI analysis hai, guarantee nahi. Trade apne risk par lein, SL zaroor lagayein.</p>
+</main>
+
+<dialog id="dlg"><form method="dialog" style="margin:0">
+<h2>Settings</h2>
+<label>Gemini API key<input id="key" type="password" autocomplete="off" placeholder="AIza..."></label>
+<p class="mu" style="font-size:12px;margin:6px 0 10px">Free key: aistudio.google.com. Key sirf is phone mein save hoti hai.</p>
+<label>Model<input id="model" placeholder="gemini-2.5-flash"></label>
+<label style="display:block;margin-top:10px">Reply language<select id="lang"><option>Hinglish</option><option>English</option></select></label>
+<div class="row" style="margin-top:14px"><button class="go" id="save" value="ok">Save</button></div>
+</form></dialog>
+<div id="toast"></div>
+
+<script>
+const $=s=>document.querySelector(s);
+const get=(k,d='')=>{try{return localStorage.getItem(k)||d}catch(e){return d}};
+const put=(k,v)=>{try{localStorage.setItem(k,v)}catch(e){}};
+const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+let imgs=[],busy=false;
+function toast(m){const t=$('#toast');t.textContent=m;t.style.display='block';clearTimeout(t._t);t._t=setTimeout(()=>t.style.display='none',3500)}
+
+const SYS=lang=>`You are a disciplined NIFTY 50 intraday/option-scalping analyst. You get chart screenshots and/or typed values from a retail trader. Use ONLY what is visible or given; never invent prices. If the data is thin, say so and lower confidence. Judge trend, VWAP position, volume/CVD/OI clues, candle structure, and nearby support/resistance. The trade plan must be conditional (e.g. "if 5m closes above X"), and side must be WAIT when the setup is unclear. Write all text fields in ${lang==='English'?'simple English':'Hinglish (Roman Hindi mixed with common English trading terms)'}, short and direct. Reply with JSON only:
+{"bias":"BULLISH|BEARISH|NEUTRAL","confidence":0-100,"summary":"max 2 sentences","support":["level"],"resistance":["level"],"plan":{"side":"CALL|PUT|WAIT","trigger":"","stop_loss":"","target":"","invalidation":""},"reasons":["max 4"],"risks":["max 3"]}`;
+
+function shrink(f){return new Promise((ok,no)=>{const u=URL.createObjectURL(f),i=new Image();i.onload=()=>{const s=Math.min(1,1280/Math.max(i.width,i.height)),c=document.createElement('canvas');c.width=Math.round(i.width*s);c.height=Math.round(i.height*s);c.getContext('2d').drawImage(i,0,0,c.width,c.height);URL.revokeObjectURL(u);ok(c.toDataURL('image/jpeg',.82))};i.onerror=()=>no(new Error('Image open nahi hui'));i.src=u})}
+function thumbs(){const box=$('#thumbs');box.innerHTML='';imgs.forEach((d,n)=>{const t=document.createElement('div');t.className='thumb';t.innerHTML=`<img src="${d}" alt="chart ${n+1}"><b>×</b>`;t.onclick=()=>{imgs.splice(n,1);thumbs()};box.append(t)});if(imgs.length<3){const a=document.createElement('button');a.className='add';a.textContent='+ Add';a.onclick=()=>$('#file').click();box.append(a)}}
+$('#add').onclick=()=>$('#file').click();
+$('#file').onchange=async e=>{for(const f of [...e.target.files]){if(imgs.length>=3)break;try{imgs.push(await shrink(f))}catch(x){toast(x.message)}}e.target.value='';thumbs()};
+
+function openCfg(){$('#key').value=get('nai_key');$('#model').value=get('nai_model','gemini-2.5-flash');$('#lang').value=get('nai_lang','Hinglish');$('#dlg').showModal()}
+$('#cfg').onclick=openCfg;
+$('#save').onclick=()=>{put('nai_key',$('#key').value.trim());put('nai_model',$('#model').value.trim()||'gemini-2.5-flash');put('nai_lang',$('#lang').value)};
+
+async function run(){
+ if(busy)return;
+ const key=get('nai_key');if(!key){toast('Pehle Gemini API key daalo');return openCfg()}
+ const notes=$('#notes').value.trim();if(!imgs.length&&!notes)return toast('Screenshot ya values daalo');
+ const model=get('nai_model','gemini-2.5-flash'),lang=get('nai_lang','Hinglish');
+ const parts=[{text:`Style: ${$('#style').value}\nTrader notes: ${notes||'none'}`}];
+ imgs.forEach(d=>parts.push({inline_data:{mime_type:'image/jpeg',data:d.split(',')[1]}}));
+ busy=true;$('#run').disabled=true;$('#run').textContent='Analysing...';
+ try{
+  const r=await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`,{method:'POST',headers:{'Content-Type':'application/json','x-goog-api-key':key},body:JSON.stringify({systemInstruction:{parts:[{text:SYS(lang)}]},contents:[{role:'user',parts}],generationConfig:{temperature:.3,responseMimeType:'application/json'}})});
+  const j=await r.json();
+  if(!r.ok){const m=j.error?.message||r.statusText;throw new Error(r.status===429?'Free limit poori ho gayi. Thodi der baad try karo.':r.status===400||r.status===403?'Key ya model galat lag raha hai: '+m:m)}
+  const txt=(j.candidates?.[0]?.content?.parts||[]).map(p=>p.text||'').join('').replace(/```json|```/g,'').trim();
+  const d=JSON.parse(txt);const meta=new Date().toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'})+' · '+model;
+  put('nai_last',JSON.stringify({d,meta}));show(d,meta);
+ }catch(e){toast(e instanceof SyntaxError?'AI ka reply samajh nahi aaya, dobara Analyse dabao':e.message)}
+ busy=false;$('#run').disabled=false;$('#run').textContent='Analyse';
+}
+$('#run').onclick=run;
+
+function show(d,meta){
+ const b=String(d.bias||'NEUTRAL').toUpperCase(),c=Math.max(0,Math.min(100,+d.confidence||0));
+ const pos=b==='BULLISH'?50+c/2:b==='BEARISH'?50-c/2:50;
+ const col=b==='BULLISH'?'var(--buy)':b==='BEARISH'?'var(--sell)':'var(--wait)';
+ const li=a=>(a||[]).map(x=>`<li>${esc(x)}</li>`).join('');
+ const chips=(a,k)=>(a||[]).map(x=>`<span class="chip ${k}">${esc(x)}</span>`).join('')||'<span class="mu">-</span>';
+ const p=d.plan||{},sc=p.side==='CALL'?'var(--buy)':p.side==='PUT'?'var(--sell)':'var(--wait)';
+ $('#out').innerHTML=`<section class="card"><div class="verdict" style="color:${col}">${esc(b)} <span class="mu" style="font-size:15px;font-weight:600">${c}% confidence</span></div>
+ <div class="gauge"><i id="mk"></i></div><div class="scale"><span>Bearish</span><span>Neutral</span><span>Bullish</span></div>
+ <p>${esc(d.summary)}</p></section>
+ <section class="card"><h2>Levels</h2><div class="mu" style="font-size:12px">Support</div>${chips(d.support,'s')}<div class="mu" style="font-size:12px">Resistance</div>${chips(d.resistance,'r')}</section>
+ <section class="card plan"><h2>Plan: <b style="color:${sc}">${esc(p.side||'WAIT')}</b></h2>
+ <div><span>Trigger</span><span>${esc(p.trigger)}</span></div><div><span>Stop loss</span><span>${esc(p.stop_loss)}</span></div><div><span>Target</span><span>${esc(p.target)}</span></div><div><span>Invalid if</span><span>${esc(p.invalidation)}</span></div></section>
+ <section class="card"><h2>Why</h2><ul>${li(d.reasons)}</ul><h2 style="margin-top:12px">Risks</h2><ul>${li(d.risks)}</ul><p class="mu" style="font-size:12px;margin:10px 0 0">${esc(meta)}</p></section>`;
+ setTimeout(()=>{const m=$('#mk');if(m)m.style.left=pos+'%'},40);
+}
+try{const l=JSON.parse(get('nai_last','null'));if(l)show(l.d,l.meta)}catch(e){}
+
+let dp;addEventListener('beforeinstallprompt',e=>{e.preventDefault();dp=e;$('#inst').hidden=false});
+$('#inst').onclick=async()=>{if(dp){dp.prompt();await dp.userChoice;dp=null;$('#inst').hidden=true}};
+if('serviceWorker' in navigator)addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{}));
+</script></body></html>
